@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { UserRole, StudentProfile, AiAdviceResponse, AuthUser } from './types';
 import { getStudentProfile, getBatchData, getSession, saveSession, clearSession } from './services/storageService';
@@ -8,6 +7,7 @@ import StudentReport from './components/StudentReport';
 import CoordinatorDashboard from './components/CoordinatorDashboard';
 import AssessmentManager from './components/AssessmentManager';
 import AiCoach from './components/AiCoach';
+import AiAssistant from './components/AiAssistant';
 import LoginPage from './components/LoginPage';
 import SettingsPage from './components/SettingsPage';
 import ReportsPage from './components/ReportsPage';
@@ -17,9 +17,15 @@ const App: React.FC = () => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [batchData, setBatchData] = useState<StudentProfile[]>([]);
+  
+  // AI Modal (Coach) State
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiAdvice, setAiAdvice] = useState<AiAdviceResponse | null>(null);
   const [adviceLoading, setAdviceLoading] = useState(false);
+  
+  // AI Chat (Assistant) State
+  const [isAiChatOpen, setIsAiChatOpen] = useState(false);
+
   const [activeTab, setActiveTab] = useState('dashboard');
   const [darkMode, setDarkMode] = useState(false);
 
@@ -68,6 +74,7 @@ const App: React.FC = () => {
     setUser(null);
     setProfile(null);
     setAiAdvice(null);
+    setIsAiChatOpen(false);
     setActiveTab('dashboard');
   };
 
@@ -157,7 +164,7 @@ const App: React.FC = () => {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 flex flex-col overflow-hidden relative">
         {/* Mobile Header */}
         <header className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 p-4 flex justify-between items-center transition-colors duration-200">
            <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400">
@@ -182,6 +189,7 @@ const App: React.FC = () => {
                    setProfile={setProfile} 
                    onGetAdvice={handleGetAdvice}
                    adviceLoading={adviceLoading}
+                   onOpenAiChat={() => setIsAiChatOpen(true)}
                  />
                )}
                {activeTab === 'repository' && (
@@ -198,6 +206,12 @@ const App: React.FC = () => {
                    onUpdateUser={handleUserUpdate}
                  />
                )}
+               {/* Floating AI Assistant for Students */}
+               <AiAssistant 
+                 profile={profile} 
+                 isOpen={isAiChatOpen} 
+                 onToggle={() => setIsAiChatOpen(!isAiChatOpen)} 
+               />
              </>
           ) : user.role === UserRole.COORDINATOR ? (
              <>

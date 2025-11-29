@@ -1,8 +1,7 @@
-
 import React, { useState, useEffect } from 'react';
 import { StudentProfile, Assessment, Notification } from '../types';
-import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { GraduationCap, Trophy, AlertCircle, CheckCircle, BrainCircuit, FileText, Briefcase, Award, Upload, Linkedin, Loader2, ExternalLink, ClipboardList, Send, Link as LinkIcon, PlayCircle, HelpCircle, X, Bell, CalendarClock, ChevronRight, PlusCircle, Pencil, Save } from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
+import { Trophy, CheckCircle, Linkedin, ExternalLink, ClipboardList, PlayCircle, Bell, CalendarClock, PlusCircle, Pencil, Briefcase, BookOpen, FileText, Code, Save, X, Trash2, Award, Sparkles } from 'lucide-react';
 import { saveStudentProfile, addNotification, getAssessments, submitAssessmentResponse, submitQuizResult, getNotifications } from '../services/storageService';
 import { fetchLinkedInCertifications } from '../services/geminiService';
 
@@ -11,10 +10,11 @@ interface Props {
   setProfile: React.Dispatch<React.SetStateAction<StudentProfile>>;
   onGetAdvice: () => void;
   adviceLoading: boolean;
+  onOpenAiChat: () => void;
 }
 
-const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, adviceLoading }) => {
-  const [activeTab, setActiveTab] = useState<'skills' | 'certs' | 'internships' | 'resume'>('skills');
+const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, adviceLoading, onOpenAiChat }) => {
+  const [activeTab, setActiveTab] = useState<'skills' | 'certs' | 'internships' | 'projects' | 'resume'>('skills');
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   
@@ -25,6 +25,11 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
   const [resumeUrl, setResumeUrl] = useState(profile.resumeLink || '');
   const [linkedinInput, setLinkedinInput] = useState(profile.linkedinLink || '');
   
+  // Project State
+  const [showProjectModal, setShowProjectModal] = useState(false);
+  const [editingProjectIndex, setEditingProjectIndex] = useState<number | null>(null);
+  const [projectInput, setProjectInput] = useState({ title: '', description: '', technologies: '' });
+
   // Submission State
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [submissionLink, setSubmissionLink] = useState('');
@@ -49,7 +54,7 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
     // Update local inputs if profile changes externally
     setResumeUrl(profile.resumeLink || '');
     setLinkedinInput(profile.linkedinLink || '');
-    setLinkedinUrl(profile.linkedinLink || ''); // Keep sync input updated
+    setLinkedinUrl(profile.linkedinLink || ''); 
   }, [profile, submittingId, activeQuizId]); 
 
   // Handlers
@@ -91,12 +96,12 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
       if (newCerts.length > 0) {
         const newProfile = {
           ...profile,
-          linkedinLink: linkedinUrl, // Also save the URL
+          linkedinLink: linkedinUrl, 
           certifications: [...profile.certifications, ...newCerts]
         };
         setProfile(newProfile);
         saveStudentProfile(newProfile);
-        setLinkedinInput(linkedinUrl); // Update the other input too
+        setLinkedinInput(linkedinUrl); 
         addNotification({ 
           studentId: profile.id, 
           studentName: profile.name, 
@@ -104,7 +109,6 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
           type: 'PROFILE_UPDATE' 
         });
         alert(`Successfully imported ${newCerts.length} certifications from your profile!`);
-        // Don't clear URL, user might want to see it
       } else {
         alert("No new certifications found to import.");
       }
@@ -155,6 +159,82 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
     alert("LinkedIn URL Updated Successfully!");
   };
 
+  // --- Project CRUD ---
+  
+  const openAddProjectModal = () => {
+    setEditingProjectIndex(null);
+    setProjectInput({ title: '', description: '', technologies: '' });
+    setShowProjectModal(true);
+  };
+
+  const openEditProjectModal = (index: number) => {
+    const p = profile.projects[index];
+    setEditingProjectIndex(index);
+    setProjectInput({
+      title: p.title,
+      description: p.description,
+      technologies: p.technologies.join(', ')
+    });
+    setShowProjectModal(true);
+  };
+
+  const handleDeleteProject = (index: number) => {
+    if (window.confirm("Are you sure you want to delete this project?")) {
+      const updatedProjects = [...profile.projects];
+      updatedProjects.splice(index, 1);
+      const newProfile = { ...profile, projects: updatedProjects };
+      setProfile(newProfile);
+      saveStudentProfile(newProfile);
+    }
+  };
+
+  const handleSaveProject = () => {
+    if (!projectInput.title || !projectInput.description) {
+      alert("Project title and description are required.");
+      return;
+    }
+
+    const techs = projectInput.technologies.split(',').map(t => t.trim()).filter(t => t.length > 0);
+    const newProject = {
+      title: projectInput.title,
+      description: projectInput.description,
+      technologies: techs
+    };
+    
+    let newProfile: StudentProfile;
+
+    if (editingProjectIndex !== null) {
+      // Update existing
+      const updatedProjects = [...profile.projects];
+      updatedProjects[editingProjectIndex] = newProject;
+      newProfile = { ...profile, projects: updatedProjects };
+      addNotification({ 
+        studentId: profile.id, 
+        studentName: profile.name, 
+        message: `updated project: ${projectInput.title}`, 
+        type: 'PROFILE_UPDATE' 
+      });
+    } else {
+      // Add new
+      newProfile = {
+        ...profile,
+        projects: [...profile.projects, newProject]
+      };
+      addNotification({ 
+        studentId: profile.id, 
+        studentName: profile.name, 
+        message: `added a new project: ${projectInput.title}`, 
+        type: 'PROFILE_UPDATE' 
+      });
+    }
+
+    setProfile(newProfile);
+    saveStudentProfile(newProfile);
+    
+    setProjectInput({ title: '', description: '', technologies: '' });
+    setShowProjectModal(false);
+  };
+
   const handleSubmitAssessment = (id: string) => {
     if (!submissionLink) {
       alert("Please enter a link to your work.");
@@ -193,15 +273,14 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
     { name: 'Remaining', value: 100 - profile.placementReadiness }
   ];
   const COLORS = ['#4f46e5', '#e2e8f0'];
-  const skillData = profile.skills.map(s => ({ name: s.name, level: s.level }));
-
-  const activeQuiz = assessments.find(a => a.id === activeQuizId);
 
   // Compute Reminders: Open assessments not submitted
   const reminders = assessments.filter(a => {
     const myResult = a.studentResults?.find(r => r.studentId === profile.id);
     return a.status === 'OPEN' && (!myResult || (myResult.status !== 'SUBMITTED' && myResult.status !== 'GRADED'));
   });
+
+  const activeQuiz = assessments.find(a => a.id === activeQuizId);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-6">
@@ -211,8 +290,16 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Welcome back, {profile.name} 👋</h1>
           <p className="text-slate-500 dark:text-slate-400 mt-1">Batch of {profile.batch} • {profile.department}</p>
         </div>
-        <div className="flex items-center gap-6">
-           <div className="text-right hidden sm:block">
+        <div className="flex items-center gap-4">
+           
+           <button 
+             onClick={onOpenAiChat}
+             className="px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-lg shadow hover:shadow-lg transition-all flex items-center gap-2"
+           >
+             <Sparkles className="w-4 h-4" /> Ask AI
+           </button>
+
+           <div className="text-right hidden sm:block border-l border-slate-200 dark:border-slate-700 pl-6">
              <span className="block text-sm text-slate-500 dark:text-slate-400">Current CGPA</span>
              <span className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">{profile.cgpa}</span>
            </div>
@@ -388,7 +475,7 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
                               </a>
                               {test.type === 'ASSIGNMENT' && (
                                 <button onClick={() => setSubmittingId(test.id)} className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs px-3 py-1.5 rounded">
-                                   Submit
+                                  Submit
                                 </button>
                               )}
                             </>
@@ -397,329 +484,387 @@ const StudentDashboard: React.FC<Props> = ({ profile, setProfile, onGetAdvice, a
                       )}
                     </div>
                   </div>
-                );
+                )
               })
             )}
           </div>
         </div>
 
-        {/* Skills Chart */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-6 border border-slate-100 dark:border-slate-800">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-white flex items-center gap-2">
-              <BrainCircuit className="w-5 h-5 text-indigo-500" />
-              Skill Proficiency
-            </h2>
-            <button 
-               onClick={onGetAdvice}
-               disabled={adviceLoading}
-               className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shadow-sm disabled:opacity-70"
-            >
-              {adviceLoading ? 'Analyzing...' : 'Ask AI Coach'}
-            </button>
+        {/* Portfolio Manager */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden">
+          {/* Tabs */}
+          <div className="flex border-b border-slate-100 dark:border-slate-800 overflow-x-auto">
+             <button onClick={() => setActiveTab('skills')} className={`px-4 py-3 text-sm font-medium whitespace-nowrap ${activeTab === 'skills' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}>Skills</button>
+             <button onClick={() => setActiveTab('certs')} className={`px-4 py-3 text-sm font-medium whitespace-nowrap ${activeTab === 'certs' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}>Certifications</button>
+             <button onClick={() => setActiveTab('internships')} className={`px-4 py-3 text-sm font-medium whitespace-nowrap ${activeTab === 'internships' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}>Internships</button>
+             <button onClick={() => setActiveTab('projects')} className={`px-4 py-3 text-sm font-medium whitespace-nowrap ${activeTab === 'projects' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}>Projects</button>
+             <button onClick={() => setActiveTab('resume')} className={`px-4 py-3 text-sm font-medium whitespace-nowrap ${activeTab === 'resume' ? 'text-indigo-600 border-b-2 border-indigo-600' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'}`}>Resume & Docs</button>
           </div>
-          <div className="h-48 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={skillData} layout="vertical" margin={{ left: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#334155" opacity={0.1} />
-                <XAxis type="number" domain={[0, 10]} hide />
-                <YAxis dataKey="name" type="category" width={100} tick={{fontSize: 12, fill: '#94a3b8'}} />
-                <Tooltip cursor={{fill: 'transparent'}} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', backgroundColor: '#1e293b', color: '#fff' }} />
-                <Bar dataKey="level" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={20} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
 
-      {/* PORTFOLIO MANAGER - TABS */}
-      <div className="lg:col-span-3 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden">
-        <div className="border-b border-slate-100 dark:border-slate-800 flex overflow-x-auto">
-          <button onClick={() => setActiveTab('skills')} className={`px-6 py-4 text-sm font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'skills' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'}`}>
-            <BrainCircuit className="w-4 h-4" /> Skills
-          </button>
-          <button onClick={() => setActiveTab('certs')} className={`px-6 py-4 text-sm font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'certs' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'}`}>
-            <Award className="w-4 h-4" /> Certifications
-          </button>
-          <button onClick={() => setActiveTab('internships')} className={`px-6 py-4 text-sm font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'internships' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'}`}>
-            <Briefcase className="w-4 h-4" /> Internships
-          </button>
-          <button onClick={() => setActiveTab('resume')} className={`px-6 py-4 text-sm font-medium flex items-center gap-2 whitespace-nowrap transition-colors ${activeTab === 'resume' ? 'border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600'}`}>
-            <FileText className="w-4 h-4" /> Resume & Docs
-          </button>
-        </div>
-
-        <div className="p-6">
-          {activeTab === 'skills' && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 uppercase">Add New Skill</h3>
-              <div className="flex gap-2 max-w-xl">
-                <input 
-                  type="text" placeholder="Skill name (e.g. Docker)" 
-                  className="flex-1 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={skillInput.name} onChange={(e) => setSkillInput(prev => ({ ...prev, name: e.target.value }))}
-                />
-                <select 
-                  className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={skillInput.level} onChange={(e) => setSkillInput(prev => ({ ...prev, level: Number(e.target.value) }))}
-                >
-                  {[1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>Lvl {n}</option>)}
-                </select>
-                <button onClick={handleAddSkill} className="bg-indigo-600 text-white px-4 rounded-lg text-sm font-medium hover:bg-indigo-700">Add</button>
+          <div className="p-6">
+            {/* SKILLS TAB */}
+            {activeTab === 'skills' && (
+              <div className="space-y-4">
+                 <div className="flex gap-2 mb-4">
+                    <input 
+                      type="text" 
+                      placeholder="Add a skill (e.g. React)" 
+                      className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                      value={skillInput.name}
+                      onChange={(e) => setSkillInput({...skillInput, name: e.target.value})}
+                    />
+                    <select 
+                      className="px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                      value={skillInput.level}
+                      onChange={(e) => setSkillInput({...skillInput, level: Number(e.target.value)})}
+                    >
+                      {[1,2,3,4,5,6,7,8,9,10].map(l => <option key={l} value={l}>Lvl {l}</option>)}
+                    </select>
+                    <button onClick={handleAddSkill} className="bg-slate-900 dark:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm">Add</button>
+                 </div>
+                 <div className="flex flex-wrap gap-2">
+                    {profile.skills.map((s, i) => (
+                      <span key={i} className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                        {s.name} <span className="text-xs bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 px-1.5 rounded">{s.level}/10</span>
+                      </span>
+                    ))}
+                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'certs' && (
-            <div className="space-y-6">
-              {/* LinkedIn Sync Section */}
-              <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-800">
-                <div className="flex items-start gap-3">
-                  <div className="bg-blue-600 p-2 rounded-lg text-white mt-1">
-                    <Linkedin className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-sm font-bold text-blue-900 dark:text-blue-100">Sync with LinkedIn</h3>
-                    <p className="text-xs text-blue-700 dark:text-blue-300 mt-1 mb-3">
-                      Automatically import your certifications. {profile.linkedinLink ? "Uses your linked profile." : "Enter your profile URL below."}
-                    </p>
-                    <div className="flex gap-2 max-w-lg">
-                      <input 
-                        type="url" 
-                        placeholder="https://www.linkedin.com/in/username" 
-                        className="flex-1 border border-blue-200 dark:border-blue-800 dark:bg-slate-900 dark:text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        value={linkedinUrl}
-                        onChange={(e) => setLinkedinUrl(e.target.value)}
-                      />
-                      <button 
-                        onClick={handleLinkedInSync}
-                        disabled={isSyncing}
-                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm disabled:opacity-70 flex items-center gap-2"
-                      >
-                        {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sync'}
-                      </button>
+            {/* PROJECTS TAB */}
+            {activeTab === 'projects' && (
+              <div className="space-y-4">
+                <button 
+                  onClick={openAddProjectModal}
+                  className="w-full py-3 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 hover:border-indigo-500 hover:text-indigo-500 transition-colors flex items-center justify-center gap-2"
+                >
+                  <PlusCircle className="w-5 h-5" /> Add New Project
+                </button>
+                <div className="grid grid-cols-1 gap-4">
+                  {profile.projects.map((p, i) => (
+                    <div key={i} className="p-4 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800/30 group relative">
+                       <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button 
+                            onClick={() => openEditProjectModal(i)}
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 bg-white dark:bg-slate-800 rounded-full border border-slate-200 dark:border-slate-700"
+                            title="Edit Project"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteProject(i)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 bg-white dark:bg-slate-800 rounded-full border border-slate-200 dark:border-slate-700"
+                            title="Delete Project"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                       </div>
+                       <h4 className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+                         <Code className="w-4 h-4 text-indigo-500" />
+                         {p.title}
+                       </h4>
+                       <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 mb-2 pr-12">{p.description}</p>
+                       <div className="flex flex-wrap gap-1.5">
+                         {p.technologies.map((t, idx) => (
+                           <span key={idx} className="text-[10px] px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-full border border-slate-200 dark:border-slate-600">
+                             {t}
+                           </span>
+                         ))}
+                       </div>
                     </div>
-                  </div>
+                  ))}
+                  {profile.projects.length === 0 && (
+                    <p className="text-sm text-center text-slate-400 italic">No projects added yet.</p>
+                  )}
                 </div>
               </div>
+            )}
 
-              <div className="border-t border-slate-100 dark:border-slate-800 my-4"></div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                 {profile.certifications.length > 0 ? profile.certifications.map((c, i) => (
-                    <div key={i} className="p-4 border border-slate-100 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/50 flex flex-col justify-between">
-                       <div>
-                          <h4 className="font-medium text-slate-900 dark:text-white line-clamp-2">{c.name}</h4>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{c.issuer} • {c.date}</p>
-                       </div>
-                       {c.link && (
-                          <a href={c.link} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline mt-3 flex items-center gap-1.5 font-medium">
-                            View Certificate <ExternalLink className="w-3 h-3" />
-                          </a>
-                       )}
+            {/* CERTIFICATIONS TAB */}
+            {activeTab === 'certs' && (
+              <div className="space-y-4">
+                 {/* LinkedIn Sync Section */}
+                 <div className="p-4 bg-blue-50 dark:bg-blue-900/10 rounded-xl border border-blue-100 dark:border-blue-900/30 mb-4">
+                    <h4 className="text-sm font-semibold text-blue-800 dark:text-blue-300 flex items-center gap-2 mb-2">
+                      <Linkedin className="w-4 h-4" /> Sync from LinkedIn
+                    </h4>
+                    <div className="flex gap-2">
+                       <input 
+                         type="url" 
+                         placeholder="https://www.linkedin.com/in/username"
+                         className="flex-1 px-3 py-2 border border-blue-200 dark:border-blue-800 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                         value={linkedinUrl}
+                         onChange={(e) => setLinkedinUrl(e.target.value)}
+                       />
+                       <button 
+                         onClick={handleLinkedInSync}
+                         disabled={isSyncing}
+                         className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-70"
+                       >
+                         {isSyncing ? 'Syncing...' : 'Sync'}
+                       </button>
                     </div>
-                 )) : <p className="text-sm text-slate-500 italic">No certifications added yet.</p>}
-              </div>
+                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-2">
+                      Automatically imports certifications listed on your public profile.
+                    </p>
+                 </div>
 
-              <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
-                 <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 uppercase mb-3">Add Certification Manually</h3>
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-2xl">
-                    <input type="text" placeholder="Certification Name" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={certInput.name} onChange={e => setCertInput({...certInput, name: e.target.value})} />
-                    <input type="text" placeholder="Issuer (e.g. AWS)" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={certInput.issuer} onChange={e => setCertInput({...certInput, issuer: e.target.value})} />
-                    <input type="date" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={certInput.date} onChange={e => setCertInput({...certInput, date: e.target.value})} />
-                    <input type="text" placeholder="Credential URL (Optional)" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={certInput.link} onChange={e => setCertInput({...certInput, link: e.target.value})} />
-                    <button onClick={handleAddCert} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 md:col-span-2">Save Certification</button>
+                 {/* Manual Add */}
+                 <div className="grid grid-cols-2 gap-2">
+                    <input 
+                      type="text" 
+                      placeholder="Certification Name" 
+                      className="px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                      value={certInput.name}
+                      onChange={(e) => setCertInput({...certInput, name: e.target.value})}
+                    />
+                    <input 
+                      type="text" 
+                      placeholder="Issuer (e.g. AWS)" 
+                      className="px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                      value={certInput.issuer}
+                      onChange={(e) => setCertInput({...certInput, issuer: e.target.value})}
+                    />
+                    <input 
+                      type="date" 
+                      className="px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                      value={certInput.date}
+                      onChange={(e) => setCertInput({...certInput, date: e.target.value})}
+                    />
+                    <button onClick={handleAddCert} className="bg-slate-900 dark:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm">Add Cert</button>
+                 </div>
+
+                 {/* List */}
+                 <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {profile.certifications.map((c, i) => (
+                      <div key={i} className="flex justify-between items-center p-3 border border-slate-100 dark:border-slate-800 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">
+                         <div>
+                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{c.name}</p>
+                            <p className="text-xs text-slate-500">{c.issuer} • {c.date}</p>
+                         </div>
+                         {c.link && (
+                           <a 
+                             href={c.link} 
+                             target="_blank" 
+                             rel="noreferrer" 
+                             className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-1 text-xs px-2 py-1 rounded border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-all"
+                           >
+                             <ExternalLink className="w-3 h-3" /> View
+                           </a>
+                         )}
+                      </div>
+                    ))}
                  </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {activeTab === 'internships' && (
-            <div className="space-y-6">
-               <div className="space-y-3">
-                 {profile.internships.length > 0 ? profile.internships.map((int, i) => (
-                    <div key={i} className="p-3 border border-slate-100 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800/50">
-                       <div className="flex justify-between">
-                         <h4 className="font-medium text-slate-900 dark:text-white">{int.title} <span className="text-slate-400 font-normal">at</span> {int.company}</h4>
-                         <span className="text-xs bg-white dark:bg-slate-700 px-2 py-1 rounded border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300">{int.duration}</span>
-                       </div>
-                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">{int.description}</p>
-                       {int.certificateLink && <a href={int.certificateLink} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline mt-2 block">View Internship Letter</a>}
-                    </div>
-                 )) : <p className="text-sm text-slate-500 italic">No internships added yet.</p>}
-               </div>
-
-               <div className="border-t border-slate-100 dark:border-slate-800 pt-4">
-                 <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 uppercase mb-3">Add Internship Experience</h3>
-                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-2xl">
-                    <input type="text" placeholder="Job Title" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={internInput.title} onChange={e => setInternInput({...internInput, title: e.target.value})} />
-                    <input type="text" placeholder="Company Name" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={internInput.company} onChange={e => setInternInput({...internInput, company: e.target.value})} />
-                    <input type="text" placeholder="Duration (e.g. 3 Months)" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={internInput.duration} onChange={e => setInternInput({...internInput, duration: e.target.value})} />
-                    <input type="text" placeholder="Certificate URL (Optional)" className="border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm" value={internInput.certificateLink} onChange={e => setInternInput({...internInput, certificateLink: e.target.value})} />
-                    <textarea placeholder="Description of work..." className="md:col-span-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm h-20" value={internInput.description} onChange={e => setInternInput({...internInput, description: e.target.value})}></textarea>
-                    <button onClick={handleAddInternship} className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 md:col-span-2">Save Experience</button>
-                 </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'resume' && (
-            <div className="max-w-xl">
-               <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 uppercase mb-4">Resume & Documents</h3>
-               
-               <div className="p-4 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/30 text-center mb-4">
-                  <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm text-slate-600 dark:text-slate-300">Link your Resume</p>
-                  <p className="text-xs text-slate-400 mb-4">Provide a Google Drive, Dropbox, or PDF link.</p>
-                  
-                  <div className="flex gap-2 mb-2">
-                    <input 
-                      type="url" 
-                      placeholder="https://drive.google.com/..." 
-                      className="flex-1 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm"
-                      value={resumeUrl}
-                      onChange={(e) => setResumeUrl(e.target.value)}
-                    />
-                    <button onClick={handleUpdateResume} className="px-4 py-2 bg-slate-900 dark:bg-indigo-600 text-white rounded-lg text-sm font-medium hover:opacity-90 transition-colors">
-                       Update
-                    </button>
+            {/* INTERNSHIPS TAB */}
+            {activeTab === 'internships' && (
+               <div className="space-y-4">
+                  <div className="space-y-2">
+                     <input 
+                       type="text" 
+                       placeholder="Role / Title" 
+                       className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                       value={internInput.title}
+                       onChange={(e) => setInternInput({...internInput, title: e.target.value})}
+                     />
+                     <div className="flex gap-2">
+                       <input 
+                         type="text" 
+                         placeholder="Company" 
+                         className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                         value={internInput.company}
+                         onChange={(e) => setInternInput({...internInput, company: e.target.value})}
+                       />
+                       <input 
+                         type="text" 
+                         placeholder="Duration" 
+                         className="w-32 px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                         value={internInput.duration}
+                         onChange={(e) => setInternInput({...internInput, duration: e.target.value})}
+                       />
+                     </div>
+                     <textarea
+                       placeholder="Description of responsibilities..."
+                       className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm h-20"
+                       value={internInput.description}
+                       onChange={(e) => setInternInput({...internInput, description: e.target.value})}
+                     ></textarea>
+                     <button onClick={handleAddInternship} className="w-full bg-slate-900 dark:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm">Add Internship</button>
                   </div>
-                  {profile.resumeLink && (
-                    <a href={profile.resumeLink} target="_blank" rel="noreferrer" className="text-xs text-indigo-600 dark:text-indigo-400 mt-2 inline-block hover:underline">
-                      Test Current Resume Link
-                    </a>
-                  )}
-               </div>
-
-               <div className="p-4 border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 mb-6">
-                  <div className="flex items-center gap-3 mb-3">
-                    <Linkedin className="w-5 h-5 text-blue-600" />
-                    <div>
-                      <p className="text-sm font-medium text-slate-900 dark:text-white">LinkedIn Profile</p>
-                      <p className="text-xs text-slate-500">Visible to Coordinators.</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <input 
-                      type="url" 
-                      placeholder="https://www.linkedin.com/in/..." 
-                      className="flex-1 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg px-3 py-2 text-sm"
-                      value={linkedinInput}
-                      onChange={(e) => setLinkedinInput(e.target.value)}
-                    />
-                    <button onClick={handleUpdateLinkedin} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors">
-                       Update
-                    </button>
-                  </div>
-                  {profile.linkedinLink && (
-                    <a href={profile.linkedinLink} target="_blank" rel="noreferrer" className="text-xs text-blue-600 dark:text-blue-400 mt-2 inline-block hover:underline">
-                      View LinkedIn Profile
-                    </a>
-                  )}
-               </div>
-
-               <div className="space-y-2 mt-6">
-                  <div className="flex items-center gap-3 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-100 dark:border-amber-900/30">
-                    <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-amber-900 dark:text-amber-200">Resume Review Pending</p>
-                      <p className="text-xs text-amber-700 dark:text-amber-400">Coordinator has not verified your latest resume.</p>
-                    </div>
-                  </div>
-               </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-       {/* Project List */}
-       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm p-6 border border-slate-100 dark:border-slate-800 lg:col-span-3">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-white">Academic Projects</h2>
-            <button className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline">+ Add Project</button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {profile.projects.length === 0 ? (
-               <p className="text-sm text-slate-500 dark:text-slate-400 italic">No projects added yet.</p>
-            ) : (
-              profile.projects.map((p, idx) => (
-                <div key={idx} className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800">
-                  <h4 className="font-medium text-slate-900 dark:text-white">{p.title}</h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 line-clamp-2">{p.description}</p>
-                  <div className="flex flex-wrap gap-1 mt-3">
-                    {p.technologies.map(t => (
-                      <span key={t} className="text-[10px] bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-1.5 py-0.5 rounded text-slate-600 dark:text-slate-300">{t}</span>
+                  <div className="space-y-2">
+                    {profile.internships.map((int, i) => (
+                      <div key={i} className="p-3 border border-slate-200 dark:border-slate-700 rounded-lg">
+                         <div className="flex justify-between">
+                            <h4 className="text-sm font-semibold text-slate-800 dark:text-white">{int.title} @ {int.company}</h4>
+                            <span className="text-xs bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded text-slate-600 dark:text-slate-300">{int.duration}</span>
+                         </div>
+                         <p className="text-xs text-slate-500 mt-1">{int.description}</p>
+                      </div>
                     ))}
                   </div>
+               </div>
+            )}
+
+            {/* RESUME TAB */}
+            {activeTab === 'resume' && (
+              <div className="space-y-6">
+                <div>
+                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Resume / CV Link</label>
+                   <div className="flex gap-2">
+                     <input 
+                       type="url" 
+                       placeholder="https://drive.google.com/..." 
+                       className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                       value={resumeUrl}
+                       onChange={(e) => setResumeUrl(e.target.value)}
+                     />
+                     <button 
+                        onClick={handleUpdateResume}
+                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-indigo-700 flex items-center gap-2"
+                     >
+                        <Save className="w-4 h-4" /> Update
+                     </button>
+                   </div>
+                   <p className="text-xs text-slate-500 mt-1">Provide a publicly accessible link (Google Drive, Dropbox, etc).</p>
                 </div>
-              ))
+
+                <div>
+                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">LinkedIn Profile URL</label>
+                   <div className="flex gap-2">
+                     <input 
+                       type="url" 
+                       placeholder="https://linkedin.com/in/username" 
+                       className="flex-1 px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg text-sm"
+                       value={linkedinInput}
+                       onChange={(e) => setLinkedinInput(e.target.value)}
+                     />
+                     <button 
+                        onClick={handleUpdateLinkedin}
+                        className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 flex items-center gap-2"
+                     >
+                        <Save className="w-4 h-4" /> Update
+                     </button>
+                   </div>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
+                   <button 
+                     onClick={onGetAdvice} 
+                     disabled={adviceLoading}
+                     className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white py-3 rounded-xl font-medium shadow-lg shadow-indigo-200 dark:shadow-indigo-900/20 hover:shadow-xl transition-all flex items-center justify-center gap-2"
+                   >
+                     {adviceLoading ? 'Analyzing...' : 'Generate AI Career Analysis'}
+                     {!adviceLoading && <ClipboardList className="w-4 h-4" />}
+                   </button>
+                </div>
+              </div>
             )}
           </div>
-       </div>
+        </div>
+      </div>
 
-      {/* QUIZ MODAL */}
-      {activeQuiz && (
-        <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl w-full max-w-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto flex flex-col">
-             <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-900 z-10">
-               <div>
-                 <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                   <HelpCircle className="w-6 h-6 text-violet-500" />
+      {/* Quiz Modal */}
+      {activeQuizId && activeQuiz && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+           <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+              <div className="p-5 border-b border-slate-100 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10 flex justify-between items-center">
+                 <h2 className="font-bold text-lg text-slate-800 dark:text-white flex items-center gap-2">
+                   <PlayCircle className="w-5 h-5 text-violet-500" />
                    {activeQuiz.title}
                  </h2>
-                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Answer all questions to complete the quiz.</p>
-               </div>
-               <button onClick={() => setActiveQuizId(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                 <X className="w-6 h-6" />
-               </button>
-             </div>
-             
-             <div className="p-6 space-y-8 flex-1">
-               {activeQuiz.questions?.map((q, idx) => (
-                 <div key={q.id} className="space-y-3">
-                   <h3 className="font-medium text-slate-900 dark:text-white text-lg">{idx + 1}. {q.text}</h3>
-                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                     {q.options.map((opt, optIdx) => (
-                       <label 
-                         key={optIdx} 
-                         className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
-                           quizAnswers[q.id] === optIdx 
-                             ? 'bg-violet-50 border-violet-500 ring-1 ring-violet-500 dark:bg-violet-900/30 dark:border-violet-500' 
-                             : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-                         }`}
-                       >
-                         <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                           quizAnswers[q.id] === optIdx ? 'border-violet-600 bg-violet-600' : 'border-slate-300 dark:border-slate-600'
-                         }`}>
-                           {quizAnswers[q.id] === optIdx && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-                         </div>
-                         <span className="text-slate-700 dark:text-slate-300">{opt}</span>
-                         <input 
-                           type="radio" 
-                           name={`q-${q.id}`} 
-                           className="hidden" 
-                           checked={quizAnswers[q.id] === optIdx} 
-                           onChange={() => setQuizAnswers({...quizAnswers, [q.id]: optIdx})} 
-                         />
-                       </label>
-                     ))}
+                 <button onClick={() => setActiveQuizId(null)} className="text-slate-400 hover:text-slate-600">
+                   <X className="w-5 h-5" />
+                 </button>
+              </div>
+              <div className="p-6 space-y-6">
+                 {activeQuiz.questions?.map((q, idx) => (
+                   <div key={q.id} className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/30 border border-slate-200 dark:border-slate-700">
+                      <p className="font-medium text-slate-800 dark:text-white mb-3">
+                        <span className="text-slate-400 mr-2">{idx + 1}.</span>
+                        {q.text}
+                      </p>
+                      <div className="space-y-2">
+                        {q.options.map((opt, optIdx) => (
+                           <label key={optIdx} className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                              quizAnswers[q.id] === optIdx 
+                                ? 'bg-violet-50 border-violet-200 text-violet-700 dark:bg-violet-900/20 dark:border-violet-800 dark:text-violet-300' 
+                                : 'border-slate-200 dark:border-slate-700 hover:bg-white dark:hover:bg-slate-800'
+                           }`}>
+                              <input 
+                                type="radio" 
+                                name={`question-${q.id}`} 
+                                className="text-violet-600 focus:ring-violet-500"
+                                checked={quizAnswers[q.id] === optIdx}
+                                onChange={() => setQuizAnswers({...quizAnswers, [q.id]: optIdx})}
+                              />
+                              <span className="text-sm">{opt}</span>
+                           </label>
+                        ))}
+                      </div>
                    </div>
-                 </div>
-               ))}
-             </div>
+                 ))}
+                 <button 
+                   onClick={handleSubmitQuiz}
+                   disabled={activeQuiz.questions && Object.keys(quizAnswers).length < activeQuiz.questions.length}
+                   className="w-full bg-violet-600 hover:bg-violet-700 text-white py-3 rounded-xl font-medium shadow-lg shadow-violet-200 dark:shadow-violet-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                 >
+                   Submit Quiz
+                 </button>
+              </div>
+           </div>
+        </div>
+      )}
 
-             <div className="p-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 sticky bottom-0 z-10 rounded-b-xl flex justify-between items-center">
-               <span className="text-sm text-slate-500 dark:text-slate-400">
-                 {Object.keys(quizAnswers).length} of {activeQuiz.questions?.length} answered
-               </span>
+      {/* Add/Edit Project Modal */}
+      {showProjectModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-xl w-full max-w-md border border-slate-100 dark:border-slate-800">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
+              <h2 className="font-bold text-lg text-slate-800 dark:text-white">{editingProjectIndex !== null ? 'Edit Project' : 'Add New Project'}</h2>
+              <button onClick={() => setShowProjectModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+               <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Project Title</label>
+                  <input 
+                    type="text" 
+                    placeholder="e.g. E-commerce Website"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={projectInput.title}
+                    onChange={(e) => setProjectInput({...projectInput, title: e.target.value})}
+                  />
+               </div>
+               <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Technologies Used (Comma separated)</label>
+                  <input 
+                    type="text" 
+                    placeholder="React, Node.js, MongoDB"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={projectInput.technologies}
+                    onChange={(e) => setProjectInput({...projectInput, technologies: e.target.value})}
+                  />
+               </div>
+               <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Description</label>
+                  <textarea 
+                    placeholder="Briefly describe what you built and what you learned..."
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 h-24"
+                    value={projectInput.description}
+                    onChange={(e) => setProjectInput({...projectInput, description: e.target.value})}
+                  ></textarea>
+               </div>
                <button 
-                 onClick={handleSubmitQuiz}
-                 disabled={Object.keys(quizAnswers).length !== activeQuiz.questions?.length}
-                 className="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-2.5 rounded-lg font-bold shadow-lg shadow-violet-200 dark:shadow-none transition-all"
+                 onClick={handleSaveProject}
+                 className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-lg font-medium transition-colors"
                >
-                 Submit Quiz
+                 {editingProjectIndex !== null ? 'Update Project' : 'Save Project'}
                </button>
-             </div>
+            </div>
           </div>
         </div>
       )}

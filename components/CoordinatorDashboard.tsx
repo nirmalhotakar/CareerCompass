@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { StudentProfile, Notification, Skill, Certification } from '../types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Users, TrendingUp, AlertTriangle, UserPlus, X, Bell, Pencil, Key, Linkedin } from 'lucide-react';
+import { Users, TrendingUp, AlertTriangle, UserPlus, X, Bell, Pencil, Key, Linkedin, Trash2 } from 'lucide-react';
 import { saveBatchData, getNotifications, markNotificationsRead, saveStudentProfile } from '../services/storageService';
 
 interface Props {
@@ -102,6 +102,15 @@ const CoordinatorDashboard: React.FC<Props> = ({ students, setStudents }) => {
   const handleEditClick = (student: StudentProfile) => {
     setEditingStudent({ ...student });
     setShowEditModal(true);
+  };
+
+  const handleDeleteStudent = (studentId: string, studentName: string) => {
+    if (window.confirm(`Are you sure you want to permanently delete ${studentName}'s profile? This action cannot be undone.`)) {
+      const updatedBatch = students.filter(s => s.id !== studentId);
+      setStudents(updatedBatch);
+      saveBatchData(updatedBatch);
+      // Ideally, we would also clean up individual localStorage items, but the batch list dictates access.
+    }
   };
 
   const handleUpdateStudent = (e: React.FormEvent) => {
@@ -276,13 +285,22 @@ const CoordinatorDashboard: React.FC<Props> = ({ students, setStudents }) => {
                       </div>
                    </td>
                    <td className="py-3 px-4 text-right">
-                      <button 
-                        onClick={() => handleEditClick(student)}
-                        className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors p-1"
-                        title="Edit Student Name & Password"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
+                      <div className="flex justify-end gap-2">
+                        <button 
+                          onClick={() => handleEditClick(student)}
+                          className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors p-1"
+                          title="Edit Student Name & Password"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button 
+                          onClick={() => handleDeleteStudent(student.id, student.name)}
+                          className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-500 transition-colors p-1"
+                          title="Delete Student Profile"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                    </td>
                  </tr>
                ))}

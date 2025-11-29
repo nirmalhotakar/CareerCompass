@@ -128,3 +128,43 @@ export const fetchLinkedInCertifications = async (profile: StudentProfile, linke
     ];
   }
 };
+
+export const getAiChatResponse = async (
+  history: { role: string; parts: { text: string }[] }[],
+  message: string,
+  profile: StudentProfile
+): Promise<string> => {
+  try {
+    const ai = getClient();
+    
+    const systemInstruction = `You are the CareerCompass AI Assistant, a friendly and knowledgeable mentor for ${profile.name}.
+    
+    Student Context:
+    - Department: ${profile.department} (Batch ${profile.batch})
+    - CGPA: ${profile.cgpa}
+    - Skills: ${profile.skills.map(s => `${s.name} (Lvl ${s.level})`).join(', ')}
+    - Projects: ${profile.projects.map(p => p.title).join(', ')}
+    
+    Your Role:
+    1. Answer questions about programming, placement preparation, and career paths.
+    2. Provide specific advice based on their profile (e.g., if they know React, suggest Next.js).
+    3. Help with interview questions or code debugging if asked.
+    4. Keep responses concise, encouraging, and formatted with bullet points if necessary.
+    
+    Do not make up facts. If you don't know something, suggest where they might find the answer.`;
+
+    const chat = ai.chats.create({
+      model: "gemini-2.5-flash",
+      config: {
+        systemInstruction
+      },
+      history: history
+    });
+
+    const result = await chat.sendMessage({ message });
+    return result.text;
+  } catch (error) {
+    console.error("Chat Error", error);
+    return "I'm having a bit of trouble connecting to the cloud right now. Please check your internet connection or API key.";
+  }
+};

@@ -7,13 +7,14 @@ const STORAGE_KEY_BATCH = 'career_compass_batch';
 const STORAGE_KEY_SESSION = 'career_compass_session';
 const STORAGE_KEY_NOTIFICATIONS = 'career_compass_notifications';
 const STORAGE_KEY_ASSESSMENTS = 'career_compass_assessments';
+const STORAGE_KEY_ADMIN_PASS = 'career_compass_admin_pass';
 
 export const getStudentProfile = (): StudentProfile => {
   try {
     const data = localStorage.getItem(STORAGE_KEY_STUDENT);
     if (data) {
       const parsed = JSON.parse(data);
-      // Schema Migration: Merge parsed data with INITIAL_STUDENT structure
+      // Schema Migration: Merge parsed data with INITIAL_STUDENT structure to prevent missing field errors
       return {
         ...INITIAL_STUDENT,
         ...parsed,
@@ -55,6 +56,7 @@ export const getBatchData = (): StudentProfile[] => {
     const data = localStorage.getItem(STORAGE_KEY_BATCH);
     if (data) {
       const parsed = JSON.parse(data);
+      // Ensure every student in the batch also follows the latest schema
       return Array.isArray(parsed) ? parsed.map((s: any) => ({
         ...INITIAL_STUDENT,
         ...s,
@@ -103,6 +105,15 @@ export const getSession = (): AuthUser | null => {
 
 export const clearSession = (): void => {
   localStorage.removeItem(STORAGE_KEY_SESSION);
+};
+
+// Coordinator Auth Management
+export const getCoordinatorPassword = (): string => {
+  return localStorage.getItem(STORAGE_KEY_ADMIN_PASS) || '123@Bldea';
+};
+
+export const saveCoordinatorPassword = (password: string): void => {
+  localStorage.setItem(STORAGE_KEY_ADMIN_PASS, password);
 };
 
 // Notification Management

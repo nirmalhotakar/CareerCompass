@@ -1,8 +1,8 @@
 
 import React, { useState } from 'react';
 import { AuthUser, StudentProfile, UserRole } from '../types';
-import { Moon, Sun, Save, LogOut, User } from 'lucide-react';
-import { saveStudentProfile, addNotification } from '../services/storageService';
+import { Moon, Sun, Save, LogOut, User, Lock } from 'lucide-react';
+import { saveStudentProfile, addNotification, saveCoordinatorPassword } from '../services/storageService';
 
 interface Props {
   user: AuthUser;
@@ -21,6 +21,8 @@ const SettingsPage: React.FC<Props> = ({ user, profile, setProfile, darkMode, to
     notes: profile?.notes || '',
     batch: profile?.batch || new Date().getFullYear(),
   });
+  
+  const [passwordData, setPasswordData] = useState({ new: '', confirm: '' });
   const [isSaved, setIsSaved] = useState(false);
 
   const handleSave = () => {
@@ -54,6 +56,23 @@ const SettingsPage: React.FC<Props> = ({ user, profile, setProfile, darkMode, to
     
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 2000);
+  };
+
+  const handlePasswordChange = () => {
+    if (!passwordData.new) {
+       alert("Please enter a new password.");
+       return;
+    }
+    if (passwordData.new !== passwordData.confirm) {
+        alert("Passwords do not match.");
+        return;
+    }
+    
+    saveCoordinatorPassword(passwordData.new);
+    setPasswordData({ new: '', confirm: '' });
+    setIsSaved(true);
+    setTimeout(() => setIsSaved(false), 2000);
+    alert("Password updated successfully. Please use this new password for future logins.");
   };
 
   return (
@@ -159,6 +178,49 @@ const SettingsPage: React.FC<Props> = ({ user, profile, setProfile, darkMode, to
            </div>
         </div>
       </div>
+      
+      {/* Coordinator Security Settings */}
+      {user.role === UserRole.COORDINATOR && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50">
+            <h2 className="font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+              <Lock className="w-4 h-4" /> Security Settings
+            </h2>
+          </div>
+          <div className="p-6 space-y-4">
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+               <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">New Password</label>
+                  <input 
+                    type="password" 
+                    placeholder="Enter new password"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={passwordData.new}
+                    onChange={(e) => setPasswordData({...passwordData, new: e.target.value})}
+                  />
+               </div>
+               <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Confirm Password</label>
+                  <input 
+                    type="password" 
+                    placeholder="Confirm new password"
+                    className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={passwordData.confirm}
+                    onChange={(e) => setPasswordData({...passwordData, confirm: e.target.value})}
+                  />
+               </div>
+             </div>
+             <div className="pt-2">
+                <button 
+                  onClick={handlePasswordChange}
+                  className="bg-slate-900 dark:bg-slate-700 text-white px-6 py-2 rounded-lg font-medium hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
+                >
+                  Update Password
+                </button>
+             </div>
+          </div>
+        </div>
+      )}
 
       {/* Account Actions */}
       <div className="bg-rose-50 dark:bg-rose-900/10 rounded-xl shadow-sm border border-rose-100 dark:border-rose-900/30 overflow-hidden">

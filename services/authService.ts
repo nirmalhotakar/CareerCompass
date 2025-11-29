@@ -1,6 +1,6 @@
 
 import { AuthUser, UserRole } from '../types';
-import { getBatchData, saveStudentProfile, saveSession } from './storageService';
+import { getBatchData, saveStudentProfile, saveSession, getCoordinatorPassword } from './storageService';
 
 export const login = async (identifier: string, password: string): Promise<AuthUser> => {
   // Mock network delay
@@ -9,9 +9,11 @@ export const login = async (identifier: string, password: string): Promise<AuthU
   const cleanIdentifier = identifier.trim();
   const cleanPass = password.trim();
 
-  // 1. Coordinator Auth Check (Fixed Credentials as requested)
+  // 1. Coordinator Auth Check (Dynamic Password)
   // Check if it's the admin email OR if the name is specifically "Coordinator" or "Admin"
-  if ((cleanIdentifier === 'admin@careercompass.edu' || cleanIdentifier.toLowerCase() === 'admin') && cleanPass === '123@Bldea') {
+  const adminPassword = getCoordinatorPassword();
+  
+  if ((cleanIdentifier === 'admin@careercompass.edu' || cleanIdentifier.toLowerCase() === 'admin') && cleanPass === adminPassword) {
     return {
       id: 'admin',
       name: 'Coordinator',
